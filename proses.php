@@ -1,86 +1,113 @@
-
 <?php
+
 session_start();
-
-// Sambungan database
-$conn = new mysqli("localhost", "root", "", "permohonan_db");
-
-if ($conn->connect_error) {
-    die("Database connection failed");
-}
-
-// Pastikan borang dihantar menggunakan POST
-if ($_SERVER["REQUEST_METHOD"] != "POST") {
-    header("Location: index.php");
-    exit();
-}
 
 // Ambil data daripada borang
 $data = [
-    'nama' => trim($_POST['nama'] ?? ''),
-    'matrik' => trim($_POST['matrik'] ?? ''),
-    'kelas' => trim($_POST['kelas'] ?? ''),
-    'jabatan' => trim($_POST['jabatan'] ?? ''),
-    'tarikh_keluar' => $_POST['tarikh_keluar'] ?? '',
-    'tarikh_kembali' => $_POST['tarikh_kembali'] ?? '',
-    'sebab' => trim($_POST['sebab'] ?? '')
+    "nama" => trim($_POST['nama'] ?? ''),
+    "ic" => trim($_POST['ic'] ?? ''),
+    "email" => trim($_POST['email'] ?? ''),
+    "tarikh" => trim($_POST['tarikh'] ?? ''),
+    "masa" => trim($_POST['masa'] ?? ''),
+    "tujuan" => trim($_POST['tujuan'] ?? '')
 ];
 
-// Simpan data dalam Session
-$_SESSION['permohonan'] = $data;
+// Validation
+$errors = [];
 
-// Simpan data dalam Cookies selama 5 minit
-setcookie(
-    'permohonan',
-    json_encode($data),
-    time() + 300,
-    '/'
-);
-
-// Semak sama ada data sudah wujud dalam MySQL
-$check = $conn->query(
-    "SELECT id FROM permohonan WHERE id = 1"
-);
-
-if ($check->num_rows > 0) {
-
-    // Jika data wujud, UPDATE
-    $stmt = $conn->prepare(
-        "UPDATE permohonan SET
-        nama=?, matrik=?, kelas=?, jabatan=?,
-        tarikh_keluar=?, tarikh_kembali=?, sebab=?
-        WHERE id=1"
-    );
-
-} else {
-
-    // Jika data belum wujud, INSERT
-    $stmt = $conn->prepare(
-        "INSERT INTO permohonan
-        (id, nama, matrik, kelas, jabatan,
-        tarikh_keluar, tarikh_kembali, sebab)
-        VALUES (1, ?, ?, ?, ?, ?, ?, ?)"
-    );
+// Nama
+if ($data['nama'] == "") {
+    $errors['nama'] = "Sila isi nama penuh";
 }
 
-$stmt->bind_param(
-    "sssssss",
-    $data['nama'],
-    $data['matrik'],
-    $data['kelas'],
-    $data['jabatan'],
-    $data['tarikh_keluar'],
-    $data['tarikh_kembali'],
-    $data['sebab']
+// IC
+if ($data['ic'] == "") {
+    $errors['ic'] = "Sila isi nombor kad pengenalan";
+}
+elseif (!ctype_digit($data['ic'])) {
+    $errors['ic'] = "IC mestilah angka sahaja";
+}
+elseif (strlen($data['ic']) != 12) {
+    $errors['ic'] = "IC mestilah 12 digit";
+}
+
+// Email
+if ($data['email'] == "") {
+    $errors['email'] = "Sila isi e-mel";
+}
+elseif (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+    $errors['email'] = "E-mel anda tidak lengkap";
+}
+
+// Tarikh
+if ($data['tarikh'] == "") {
+    $errors['tarikh'] = "Sila pilih tarikh";
+}
+
+// Masa
+if ($data['masa'] == "") {
+    $errors['masa'] = "Sila pilih masa";
+}
+
+// Tujuan
+if ($data['tujuan'] == "") {
+    $errors['tujuan'] = "Sila isi tujuan permohonan";
+}
+
+// Jika ada error
+if (!empty($errors)) {
+
+    $_SESSION['errors'] = $errors;
+    $_SESSION['permohonan'] = $data;
+
+    header("Location: index.php?source=session");
+    exit;
+}
+
+// Simpan dalam Session
+$_SESSION['permohonan'] = $data;
+
+// Simpan dalam Cookies selama 2 minit
+setcookie(
+    "permohonan",
+    json_encode($data),
+    time() + 120,
+    "/"
 );
 
-// Jalankan arahan SQL
-$stmt->execute();
+// Simpan dalam Database
+$host = "localhost";
+$user = "root";
+$pass = "";
+$dbname = "borang";
+
+$conn = new mysqli($host, $user, $pass, $dbname);
+
+if ($conn->connect_error) {
+    die("Gagal sambung ke database: " . $conn->connect_error);
+}
+
+$stmt = $conn->prepare("INSERT INTO permohonan (nama, ic, email, tarikh, masa, tujuan) VALUES (?, ?, ?, ?, ?, ?)");
+$stmt->bind_param(
+    "ssssss",
+    $data['nama'],
+    $data['ic'],
+    $data['email'],
+    $data['tarikh'],
+    $data['masa'],
+    $data['tujuan']
+);
+
+if (!$stmt->execute()) {
+    die("Gagal simpan rekod ke database: " . $stmt->error);
+}
 
 $stmt->close();
 $conn->close();
 
-// Kembali ke borang
-header("Location: index.php?view=session");
-exit();
-?>
+// Set mesej berjaya untuk popup
+$_SESSION['success'] = "Tahniah! Anda telah berjaya mendaftar permohonan keluar asrama.";
+
+// Kembali ke index.php
+header("Location: index.php?source=session");
+exit;

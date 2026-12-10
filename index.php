@@ -1,34 +1,39 @@
-
 <?php
 session_start();
 
-// Sambungan database
-$conn = new mysqli("localhost", "root", "", "permohonan_db");
+// Sambungan ke database
+$host = "localhost";
+$user = "root";
+$pass = "";
+$dbname = "borang_pendaftaran";
+
+$conn = new mysqli($host, $user, $pass, $dbname);
+$dbError = "";
 
 if ($conn->connect_error) {
-    die("Database connection failed");
+    $dbError = "Gagal sambung ke database: " . $conn->connect_error;
 }
 
-// Tentukan jenis data yang hendak dipaparkan
-$view = $_GET['view'] ?? 'session';
-
+// Data kosong sebagai default
 $data = [
-    'nama' => '',
-    'matrik' => '',
-    'kelas' => '',
-    'jabatan' => '',
-    'tarikh_keluar' => '',
-    'tarikh_kembali' => '',
-    'sebab' => ''
+    "nama" => "",
+    "ic" => "",
+    "email" => "",
+    "tarikh" => "",
+    "masa" => "",
+    "tujuan" => ""
 ];
 
+// Pilihan paparan (default: session)
+$source = $_GET['source'] ?? 'session';
+
 // Papar data Session
-if ($view == 'session' && isset($_SESSION['permohonan'])) {
-    $data = $_SESSION['permohonan'];
+if ($source === "session" && isset($_SESSION['permohonan'])) {
+    $data = array_merge($data, $_SESSION['permohonan']);
 }
 
 // Papar data Cookies
-elseif ($view == 'cookies' && isset($_COOKIE['permohonan'])) {
+if ($source === "cookies" && isset($_COOKIE['permohonan'])) {
     $cookieData = json_decode($_COOKIE['permohonan'], true);
 
     if (is_array($cookieData)) {
@@ -36,111 +41,33 @@ elseif ($view == 'cookies' && isset($_COOKIE['permohonan'])) {
     }
 }
 
-// Papar data MySQL
-elseif ($view == 'mysql') {
-    $result = $conn->query("SELECT * FROM permohonan WHERE id = 1");
+// Papar data Database (rekod terbaharu)
+if ($source === "database" && empty($dbError)) {
+    $sql = "SELECT nama, ic, email, tarikh, masa, tujuan FROM permohonan ORDER BY id DESC LIMIT 1";
+    $result = $conn->query($sql);
 
     if ($result && $result->num_rows > 0) {
-        $data = array_merge($data, $result->fetch_assoc());
+        $dbData = $result->fetch_assoc();
+        $data = array_merge($data, $dbData);
     }
 }
 
-function e($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+// Ambil error dan bersihkan dari session
+$errors = $_SESSION['errors'] ?? [];
+unset($_SESSION['errors']);
+
+// Ambil mesej berjaya dan bersihkan dari session
+$successMsg = $_SESSION['success'] ?? '';
+unset($_SESSION['success']);
+
+// Tutup sambungan database jika aktif
+if (isset($conn) && !$conn->connect_error) {
+    $conn->close();
 }
-?>
 
-<!DOCTYPE html>
-<html lang="ms">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Borang Permohonan</title>
+// Helper elakkan HTML injection
+function e($value) {
+    return htmlspecialchars($value ?? '', ENT_QUOTES, 'UTF-8');
+}
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-
-<body class="bg-light">
-
-<div class="container mt-4">
-
-    <!-- Tiga butang di bahagian atas -->
-    <div class="d-flex justify-content-end gap-2 mb-4">
-
-        <a href="index.php?view=session"
-           class="btn btn-primary">Session</a>
-
-        <a href="index.php?view=cookies"
-           class="btn btn-success">Cookies</a>
-
-        <a href="index.php?view=mysql"
-           class="btn btn-dark">MySQL</a>
-
-    </div>
-
-    <!-- Tajuk borang -->
-    <h3 class="text-center mb-4">
-        BORANG PERMOHONAN KELUAR BERMALAM PELAJAR
-    </h3>
-
-    <!-- Borang permohonan -->
-    <form action="proses.php" method="POST">
-
-        <div class="mb-3">
-            <label class="form-label">Nama Pelajar</label>
-            <input type="text" name="nama" class="form-control"
-                   value="<?= e($data['nama']) ?>" required>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Nombor Matrik</label>
-            <input type="text" name="matrik" class="form-control"
-                   value="<?= e($data['matrik']) ?>" required>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Kelas</label>
-            <input type="text" name="kelas" class="form-control"
-                   value="<?= e($data['kelas']) ?>" required>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Jabatan</label>
-            <input type="text" name="jabatan" class="form-control"
-                   value="<?= e($data['jabatan']) ?>" required>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Tarikh Keluar</label>
-            <input type="date" name="tarikh_keluar"
-                   class="form-control"
-                   value="<?= e($data['tarikh_keluar']) ?>" required>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Tarikh Kembali</label>
-            <input type="date" name="tarikh_kembali"
-                   class="form-control"
-                   value="<?= e($data['tarikh_kembali']) ?>" required>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Sebab Permohonan</label>
-            <textarea name="sebab" class="form-control"
-                      rows="3" required><?= e($data['sebab']) ?></textarea>
-        </div>
-
-        <button type="submit" class="btn btn-primary">
-            Submit
-        </button>
-
-    </form>
-
-</div>
-
-</body>
-</html>
-
-<?php
-$conn->close();
-?>
+require 'borang.view.php';
